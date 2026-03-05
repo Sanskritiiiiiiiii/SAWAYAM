@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import "@/App.css";
+import "./App.css";
 import axios from "axios";
+import "leaflet/dist/leaflet.css";
 
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
@@ -9,7 +10,7 @@ import WorkerDashboard from "./pages/WorkerDashboard";
 import EmployerDashboard from "./pages/EmployerDashboard";
 import BrowseJobs from "./pages/BrowseJobs";
 import JobDetails from "./pages/JobDetails";
-import Compliance from "./pages/Compliance.jsx";
+import Compliance from "./pages/Compliance";
 import SOSPage from "./pages/SOSPage";
 import ImpactPage from "./pages/ImpactPage";
 import PostJob from "./pages/PostJob";
@@ -17,12 +18,10 @@ import GovernmentSchemes from "./pages/GovernmentSchemes";
 import AdminDashboard from "./pages/AdminDashboard";
 import Onboarding from "./pages/Onboarding";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-export const API = `${BACKEND_URL}/api`;
+export const API = "http://localhost:8000/api";
 
-// -----------------------
-// Axios interceptor
-// -----------------------
+axios.defaults.baseURL = API;
+
 axios.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("swayam_token");
@@ -34,20 +33,19 @@ axios.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// -----------------------
-// User Context
-// -----------------------
 export const UserContext = React.createContext();
 
 function App() {
   const [user, setUser] = useState(null);
   const [onboardingStep, setOnboardingStep] = useState(null);
 
-  // -----------------------
-  // Load user on refresh
-  // -----------------------
+  /* -----------------------------
+     Load user on refresh
+  ----------------------------- */
+
   useEffect(() => {
     const savedUser = localStorage.getItem("swayam_user");
+
     if (!savedUser || savedUser === "undefined") return;
 
     try {
@@ -55,59 +53,79 @@ function App() {
       setUser(parsedUser);
 
       axios
-        .get(`${API}/onboarding/status`, {
+        .get("/onboarding/status", {
           params: { email: parsedUser.email },
         })
         .then((res) => {
-          setOnboardingStep(res.data.onboarding_step);
+          const step = res.data?.onboarding_step ?? 1;
+          setOnboardingStep(step);
+        })
+        .catch(() => {
+          setOnboardingStep(5);
         });
+
     } catch {
       localStorage.removeItem("swayam_user");
     }
   }, []);
 
-  // -----------------------
-  // Login
-  // -----------------------
+  /* -----------------------------
+     Login
+  ----------------------------- */
+
   const login = async (userData) => {
     setUser(userData);
     localStorage.setItem("swayam_user", JSON.stringify(userData));
 
-    const res = await axios.get(`${API}/onboarding/status`, {
-      params: { email: userData.email },
-    });
-    setOnboardingStep(res.data.onboarding_step);
+    try {
+      const res = await axios.get("/onboarding/status", {
+        params: { email: userData.email },
+      });
+
+      const step = res.data?.onboarding_step ?? 1;
+      setOnboardingStep(step);
+
+    } catch {
+      setOnboardingStep(1);
+    }
   };
 
-  // -----------------------
-  // Logout
-  // -----------------------
+  /* -----------------------------
+     Logout
+  ----------------------------- */
+
   const logout = () => {
     setUser(null);
     setOnboardingStep(null);
-    localStorage.clear();
+
+    localStorage.removeItem("swayam_user");
+    localStorage.removeItem("swayam_token");
   };
 
-  // -----------------------
-  // Guard (FIXED)
-  // -----------------------
+  /* -----------------------------
+     Onboarding Guard
+  ----------------------------- */
+
   const requireOnboardingComplete = (component) => {
 
-  if (onboardingStep === null) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        Loading...
-      </div>
-    );
-  }
+    if (onboardingStep === null) {
+      return (
+        <div className="min-h-screen flex items-center justify-center">
+          Loading...
+        </div>
+      );
+    }
 
-  if (onboardingStep < 5) {
-    return <Navigate to="/onboarding" replace />;
-  }
+    if (onboardingStep < 5) {
+      return <Navigate to="/onboarding" replace />;
+    }
 
-  return component;
-};
+    return component;
+  };
 
+  /* -----------------------------
+     App
+  ----------------------------- */
 
   return (
     <UserContext.Provider
@@ -116,106 +134,114 @@ function App() {
         login,
         logout,
         onboardingStep,
-        setOnboardingStep, // 🔥 IMPORTANT
+        setOnboardingStep,
       }}
     >
+
       <BrowserRouter>
+
         <Routes>
-  {/* Public */}
-  <Route path="/" element={<LandingPage />} />
-  <Route path="/login" element={<LoginPage />} />
-  <Route path="/about" element={<ImpactPage />} />
-  <Route path="/schemes" element={<GovernmentSchemes />} />
 
-  {/* Onboarding */}
-  <Route
-    path="/onboarding"
-    element={user ? <Onboarding /> : <Navigate to="/login" />}
-  />
+          {/* Landing */}
+          <Route path="/" element={<LandingPage />} />
 
-  {/* ================= WORKER ROUTES ================= */}
+          {/* Login */}
+          <Route path="/login" element={<LoginPage />} />
 
-  <Route
-    path="/worker/dashboard"
-    element={
-      user?.role === "worker"
-        ? requireOnboardingComplete(<WorkerDashboard />)
-        : <Navigate to="/login" />
-    }
-  />
+          {/* Public Pages */}
+          <Route path="/about" element={<ImpactPage />} />
+          <Route path="/schemes" element={<GovernmentSchemes />} />
 
-  <Route
-    path="/worker/jobs"
-    element={
-      user?.role === "worker"
-        ? requireOnboardingComplete(<BrowseJobs />)
-        : <Navigate to="/login" />
-    }
-  />
+          {/* Onboarding */}
+          <Route
+            path="/onboarding"
+            element={
+              user ? <Onboarding /> : <Navigate to="/login" />
+            }
+          />
 
-  <Route
-    path="/worker/safety"
-    element={
-      user?.role === "worker"
-        ? requireOnboardingComplete(<Compliance />)
-        : <Navigate to="/login" />
-    }
-  />
+          {/* Worker */}
+          <Route
+            path="/worker/dashboard"
+            element={
+              user?.role === "worker"
+                ? requireOnboardingComplete(<WorkerDashboard />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  <Route
-    path="/worker/sos"
-    element={
-      user?.role === "worker"
-        ? requireOnboardingComplete(<SOSPage />)
-        : <Navigate to="/login" />
-    }
-  />
+          <Route
+            path="/worker/jobs"
+            element={
+              user?.role === "worker"
+                ? requireOnboardingComplete(<BrowseJobs />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  <Route
-    path="/worker/jobs/:id"
-    element={
-      user?.role === "worker"
-        ? requireOnboardingComplete(<JobDetails />)
-        : <Navigate to="/login" />
-    }
-  />
+          <Route
+            path="/worker/jobs/:id"
+            element={
+              user?.role === "worker"
+                ? requireOnboardingComplete(<JobDetails />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  {/* ================= EMPLOYER ROUTES ================= */}
+          <Route
+            path="/worker/safety"
+            element={
+              user?.role === "worker"
+                ? requireOnboardingComplete(<Compliance />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  <Route
-    path="/employer/dashboard"
-    element={
-      user?.role === "employer"
-        ? requireOnboardingComplete(<EmployerDashboard />)
-        : <Navigate to="/login" />
-    }
-  />
+          <Route
+            path="/worker/sos"
+            element={
+              user?.role === "worker"
+                ? requireOnboardingComplete(<SOSPage />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  <Route
-    path="/employer/post-job"
-    element={
-      user?.role === "employer"
-        ? requireOnboardingComplete(<PostJob />)
-        : <Navigate to="/login" />
-    }
-  />
+          {/* Employer */}
+          <Route
+            path="/employer/dashboard"
+            element={
+              user?.role === "employer"
+                ? requireOnboardingComplete(<EmployerDashboard />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  {/* ================= ADMIN ROUTES ================= */}
+          <Route
+            path="/employer/post-job"
+            element={
+              user?.role === "employer"
+                ? requireOnboardingComplete(<PostJob />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  <Route
-    path="/admin/dashboard"
-    element={
-      user?.role === "admin"
-        ? requireOnboardingComplete(<AdminDashboard />)
-        : <Navigate to="/login" />
-    }
-  />
+          {/* Admin */}
+          <Route
+            path="/admin/dashboard"
+            element={
+              user?.role === "admin"
+                ? requireOnboardingComplete(<AdminDashboard />)
+                : <Navigate to="/login" />
+            }
+          />
 
-  {/* Catch All */}
-  <Route path="*" element={<Navigate to="/" />} />
-</Routes>
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" />} />
+
+        </Routes>
 
       </BrowserRouter>
+
     </UserContext.Provider>
   );
 }

@@ -1,10 +1,12 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import Optional, List, Dict
+from typing import Optional
 from datetime import datetime, timedelta
 from passlib.context import CryptContext
 from jose import jwt
+import uuid
+
 from database import users_collection, jobs_collection
 
 app = FastAPI()
@@ -15,11 +17,15 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+
+# ---------------- PASSWORD UTILS ----------------
 def hash_password(password: str):
     return pwd_context.hash(password)
 
+
 def verify_password(p, hp):
     return pwd_context.verify(p, hp)
+
 
 def create_access_token(data: dict, expires_delta: timedelta):
     to_encode = data.copy()
@@ -27,6 +33,8 @@ def create_access_token(data: dict, expires_delta: timedelta):
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
+
+# ---------------- CORS ----------------
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -36,46 +44,68 @@ app.add_middleware(
 )
 
 # ---------------- MODELS ----------------
+
 class RegisterRequest(BaseModel):
     name: str
     email: str
     phone: str
     role: str
     password: str
-    skills: List[str] = []
+
 
 class LoginRequest(BaseModel):
     email: str
     password: str
 
-class OnboardingStepRequest(BaseModel):
-    email: str
-    step: int
-
-class WorkModeRequest(BaseModel):
-    email: str
-    work_mode: str
-
-class VerificationRequest(BaseModel):
-    email: str
-    verifications: Dict[str, bool]
 
 class ApplyJobRequest(BaseModel):
     worker_email: str
     worker_name: str
 
+
 class SOSRequest(BaseModel):
     emergency_type: str
     location: Optional[str] = None
 
+
+class JobPostRequest(BaseModel):
+    title: str
+    salary: int
+    location: str
+    distance: str
+    start_time: str
+    urgent: bool = False
+
+
+# -------- ONBOARDING MODELS --------
+
+class OnboardingStep(BaseModel):
+    email: str
+    step: int
+
+
+class WorkMode(BaseModel):
+    email: str
+    work_mode: str
+
+
+class VerificationUpdate(BaseModel):
+    email: str
+    verifications: dict
+
+
 # ---------------- ROOT ----------------
+
 @app.get("/")
 def root():
     return {"message": "SWAYAM Backend Running Successfully"}
 
+
 # ---------------- AUTH ----------------
+
 @app.post("/api/auth/register")
 def register(user: RegisterRequest):
+
     if users_collection.find_one({"email": user.email}):
         raise HTTPException(status_code=400, detail="User already exists")
 
@@ -86,12 +116,11 @@ def register(user: RegisterRequest):
         "role": user.role,
         "password": hash_password(user.password),
         "onboarding_step": 1,
-        "is_verified": False,
         "work_mode": None,
         "verifications": {
             "phone_verified": False,
             "id_verified": False,
-            "safety_agreement": False,
+            "safety_agreement": False
         },
         "trust_metrics": {
             "completed_jobs": 0,
@@ -103,9 +132,12 @@ def register(user: RegisterRequest):
 
     return {"message": "User registered successfully"}
 
+
 @app.post("/api/auth/login")
 def login(data: LoginRequest):
+
     user = users_collection.find_one({"email": data.email})
+
     if not user or not verify_password(data.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
@@ -123,22 +155,73 @@ def login(data: LoginRequest):
         }
     }
 
+
 # ---------------- ONBOARDING ----------------
+
 @app.get("/api/onboarding/status")
-def onboarding_status(email: str):
-    user = users_collection.find_one(
-        {"email": email},
-        {"_id": 0,"onboarding_step": 1,"work_mode": 1,"verifications": 1,"is_verified": 1}
-    )
+def get_onboarding_status(email: str):
+
+    user = users_collection.find_one({"email": email})
+
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    return user
+
+    return {
+        "onboarding_step": user.get("onboarding_step", 1),
+        "work_mode": user.get("work_mode"),
+        "verifications": user.get("verifications")
+    }
+
+
+@app.post("/api/onboarding/work-mode")
+def set_work_mode(data: WorkMode):
+
+    result = users_collection.update_one(
+        {"email": data.email},
+        {"$set": {"work_mode": data.work_mode}}
+    )
+
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return {"message": "Work mode saved"}
+
+
+@app.post("/api/onboarding/verify")
+def update_verifications(data: VerificationUpdate):
+
+    result = users_collection.update_one(
+        {"email": data.email},
+        {"$set": {"verifications": data.verifications}}
+    )
+
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return {"message": "Verifications updated"}
+
+
+@app.post("/api/onboarding/step")
+def update_onboarding_step(data: OnboardingStep):
+
+    result = users_collection.update_one(
+        {"email": data.email},
+        {"$set": {"onboarding_step": data.step}}
+    )
+
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return {"message": "Onboarding step updated"}
+
 
 # ---------------- TRUST SCORE ----------------
+
 @app.get("/api/trust-score/{worker_email}")
 def get_trust_score(worker_email: str):
 
     user = users_collection.find_one({"email": worker_email})
+
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -154,28 +237,62 @@ def get_trust_score(worker_email: str):
 
     return {"trust_score": trust_score}
 
-# ---------------- JOBS ----------------
+
+# ---------------- POST JOB ----------------
+
+@app.post("/api/jobs/post")
+def post_job(job: JobPostRequest):
+
+    job_id = str(uuid.uuid4())
+
+    jobs_collection.insert_one({
+        "id": job_id,
+        "title": job.title,
+        "salary": job.salary,
+        "location": job.location,
+        "distance": job.distance,
+        "start_time": job.start_time,
+        "urgent": job.urgent,
+        "status": "open",
+        "min_trust_score": 40,
+        "created_at": datetime.now().isoformat()
+    })
+
+    return {"message": "Job posted successfully"}
+
+
+# ---------------- GET OPEN JOBS ----------------
+
 @app.get("/api/jobs")
-def get_jobs(status: Optional[str] = None):
-    query = {"status": status} if status else {}
-    return list(jobs_collection.find(query, {"_id": 0}))
+def get_jobs():
 
-@app.get("/api/jobs/{job_id}")
-def get_single_job(job_id: str):
-    job = jobs_collection.find_one({"id": job_id}, {"_id": 0})
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    return job
+    jobs = list(
+        jobs_collection.find(
+            {"status": "open"},
+            {"_id": 0}
+        )
+    )
 
-# ---------------- APPLY JOB WITH TRUST CHECK ----------------
+    jobs.sort(
+        key=lambda x: x.get("urgent", False),
+        reverse=True
+    )
+
+    return jobs
+
+
+# ---------------- APPLY JOB ----------------
+
 @app.post("/api/jobs/{job_id}/apply")
 def apply_job(job_id: str, data: ApplyJobRequest):
 
     job = jobs_collection.find_one({"id": job_id})
+
     if not job or job.get("status") != "open":
         raise HTTPException(status_code=400, detail="Job unavailable")
 
     user = users_collection.find_one({"email": data.worker_email})
+
     if not user:
         raise HTTPException(status_code=404, detail="Worker not found")
 
@@ -208,52 +325,91 @@ def apply_job(job_id: str, data: ApplyJobRequest):
 
     return {"message": "Job accepted successfully"}
 
+
 # ---------------- SOS ----------------
+
 @app.post("/api/sos/trigger")
 def trigger_sos(data: SOSRequest):
     return {"message": "SOS triggered successfully"}
 
-# ---------------- DASHBOARD ----------------
-@app.get("/api/dashboard/{worker_email}")
-def get_worker_dashboard(worker_email: str):
+from fastapi import Query
 
-    total_jobs = jobs_collection.count_documents({"assigned_to": worker_email})
-    completed_jobs = jobs_collection.count_documents({"assigned_to": worker_email,"status": "completed"})
-    in_progress = jobs_collection.count_documents({"assigned_to": worker_email,"status": {"$in": ["assigned","in_progress"]}})
+# ----------------------------
+# Worker Dashboard Stats
+# ----------------------------
 
-    earnings_pipeline = [
-        {"$match":{"assigned_to": worker_email,"status": "completed"}},
-        {"$group":{"_id": None,"total": {"$sum": "$payment"}}}
-    ]
-    earnings_data = list(jobs_collection.aggregate(earnings_pipeline))
-    total_earnings = earnings_data[0]["total"] if earnings_data else 0
-
+@app.get("/api/dashboard/{email}")
+async def get_dashboard(email: str):
     return {
-        "total_jobs": total_jobs,
-        "completed_jobs": completed_jobs,
-        "in_progress": in_progress,
-        "earnings": total_earnings
+        "completed_jobs": 5,
+        "total_jobs": 10,
+        "earnings": 3200
     }
 
-# ---------------- WEEKLY JOB ANALYTICS ----------------
-@app.get("/api/weekly-jobs/{worker_email}")
-def get_weekly_jobs(worker_email: str):
 
-    pipeline = [
-        {"$match":{"assigned_to": worker_email,"status": "completed"}},
-        {"$group":{
-            "_id":{"$dayOfWeek":{"$toDate": "$assigned_at"}},
-            "count":{"$sum": 1}
-        }}
+# ----------------------------
+# Earnings Chart
+# ----------------------------
+
+@app.get("/api/dashboard/earnings")
+async def earnings(email: str = Query(...)):
+    return [
+        {"week": "Week 1", "earnings": 500},
+        {"week": "Week 2", "earnings": 900},
+        {"week": "Week 3", "earnings": 1200},
+        {"week": "Week 4", "earnings": 600}
     ]
 
-    raw_data = list(jobs_collection.aggregate(pipeline))
 
-    week_map = {1:"Sun",2:"Mon",3:"Tue",4:"Wed",5:"Thu",6:"Fri",7:"Sat"}
-    formatted=[]
+# ----------------------------
+# Activity Feed
+# ----------------------------
 
-    for i in range(1,8):
-        day=next((x for x in raw_data if x["_id"]==i),None)
-        formatted.append({"day":week_map[i],"jobs":day["count"] if day else 0})
+@app.get("/api/dashboard/activity")
+async def activity(email: str = Query(...)):
+    return [
+        {"message": "Job completed safely"},
+        {"message": "Employer verified"},
+        {"message": "Late arrival warning"}
+    ]
 
-    return formatted
+
+# ----------------------------
+# Worker Badges
+# ----------------------------
+
+@app.get("/api/dashboard/badges")
+async def badges(email: str = Query(...)):
+    return [
+        {"name": "First Job Completed"},
+        {"name": "5 Safe Jobs"},
+        {"name": "Trusted Worker"}
+    ]
+
+
+# ----------------------------
+# Recommended Jobs
+# ----------------------------
+
+@app.get("/api/jobs/recommended")
+async def recommended_jobs(email: str = Query(...)):
+    return [
+        {
+            "id": 1,
+            "title": "Warehouse Helper",
+            "pay": 500,
+            "location": "Delhi"
+        },
+        {
+            "id": 2,
+            "title": "Delivery Assistant",
+            "pay": 350,
+            "location": "Noida"
+        },
+        {
+            "id": 3,
+            "title": "Packing Worker",
+            "pay": 450,
+            "location": "Gurgaon"
+        }
+    ]

@@ -1,251 +1,274 @@
-import React from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
+import axios from "axios";
+import { API } from "../App";
 
-import WomenGigWorker from "../assets/Women-GigWorker.jpg";
+import WorkerImage from "../assets/Women-GigWorker.jpg";
+import ProtectionImage from "../assets/protection.jpg";
 
 import {
-  ShieldCheck,
-  IndianRupee,
-  AlertCircle,
-  Heart,
-  Award,
-  ArrowRight,
+ShieldCheck,
+ArrowRight,
+BadgeCheck,
+IndianRupee,
+MapPin,
+Clock,
+ChevronLeft,
+ChevronRight
 } from "lucide-react";
 
 import Navbar from "../components/Navbar";
 import { Button } from "../components/ui/button";
 
-/* Content Data (kept outside like real projects) */
-const FEATURES = [
-  {
-    icon: <Heart className="h-8 w-8 text-[#EA580C]" />,
-    title: "Medical Coverage",
-    description: "Up to ₹50,000 emergency medical support",
-  },
-  {
-    icon: <ShieldCheck className="h-8 w-8 text-[#0F766E]" />,
-    title: "Legal Aid",
-    description: "Free consultation + ₹25,000 legal support",
-  },
-  {
-    icon: <AlertCircle className="h-8 w-8 text-[#DC2626]" />,
-    title: "SOS Emergency",
-    description: "24/7 instant response & location tracking",
-  },
-  {
-    icon: <Award className="h-8 w-8 text-[#15803D]" />,
-    title: "Verified Jobs",
-    description: "Every employer and worker is verified",
-  },
-];
-
-const STEPS = [
-  {
-    step: "1",
-    title: "Browse Verified Gigs",
-    desc: "Find jobs near you from verified employers",
-  },
-  {
-    step: "2",
-    title: "Accept + Pay ₹2",
-    desc: "Safety policy activates instantly",
-  },
-  {
-    step: "3",
-    title: "Work Protected",
-    desc: "Complete job with full safety coverage",
-  },
-];
-
 const LandingPage = () => {
-  return (
-    <div className="min-h-screen">
-      <Navbar />
 
-      {/* ================= HERO ================= */}
-      <HeroSection />
+const [jobs,setJobs] = useState([]);
+const ribbonRef = useRef(null);
+const posRef = useRef(0);
+const animRef = useRef(null);
 
-      {/* ================= FEATURES ================= */}
-      <section className="py-20 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <SectionHeading
-            title="How SWAYAM Protects You"
-            subtitle="Automatic safety coverage with every gig you accept"
-          />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {FEATURES.map((feature, idx) => (
-              <FeatureCard key={idx} feature={feature} />
-            ))}
-          </div>
-        </div>
-      </section>
+// -------- FETCH JOBS --------
+useEffect(()=>{
+axios.get(`${API}/jobs`)
+.then(res=>setJobs(res.data))
+.catch(()=>{});
+},[]);
 
-      {/* ================= HOW IT WORKS ================= */}
-      <section className="py-20 bg-gradient-to-br from-orange-50 via-white to-teal-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <SectionHeading title="Simple. Safe. Instant." />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {STEPS.map((item, idx) => (
-              <StepCard key={idx} item={item} />
-            ))}
-          </div>
-        </div>
-      </section>
+// -------- SMOOTH LOOP ANIMATION --------
+const startAnim = ()=>{
 
-      {/* ================= CTA ================= */}
-      <CTASection />
+const animate = ()=>{
 
-      {/* ================= FOOTER ================= */}
-      <Footer />
-    </div>
-  );
+posRef.current -= 0.4;
+
+if(ribbonRef.current){
+
+ribbonRef.current.style.transform =
+`translateX(${posRef.current}px)`;
+
+if(Math.abs(posRef.current) >= ribbonRef.current.scrollWidth/2){
+posRef.current = 0;
+}
+
+}
+
+animRef.current = requestAnimationFrame(animate);
+};
+
+animRef.current = requestAnimationFrame(animate);
+};
+
+const stopAnim = ()=>{
+cancelAnimationFrame(animRef.current);
+};
+
+
+// -------- ARROW SCROLL --------
+const manualScroll = (val)=>{
+stopAnim();
+posRef.current += val;
+startAnim();
+};
+
+
+// -------- START --------
+useEffect(()=>{
+if(jobs.length>0){
+startAnim();
+}
+return ()=>stopAnim();
+},[jobs]);
+
+
+return (
+
+<div className="min-h-screen bg-[#FFFBF7]">
+
+<Navbar/>
+
+{/* HERO */}
+<section className="py-20 md:py-28 bg-gradient-to-br from-orange-50 via-white to-teal-50">
+<div className="max-w-7xl mx-auto px-4 grid lg:grid-cols-12 gap-12 items-center">
+
+<div className="lg:col-span-7">
+
+<div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-orange-100 text-orange-700 text-sm font-semibold mb-6">
+<ShieldCheck className="h-4 w-4"/>
+Trusted Gig Marketplace
+</div>
+
+<h1 className="text-4xl md:text-6xl font-extrabold mb-6">
+Find Nearby Jobs <br/>
+<span className="text-[#EA580C]">Work Instantly</span>
+</h1>
+
+<p className="text-lg text-muted-foreground mb-8 max-w-xl">
+Browse daily nearby gigs and start earning instantly.
+</p>
+
+{/* ✅ FIND WORK + HIRE WORKERS BUTTON */}
+<div className="flex gap-4">
+
+<Link to="/login?role=worker">
+<Button className="btn-primary gap-2">
+Find Work
+<ArrowRight className="h-5 w-5"/>
+</Button>
+</Link>
+
+<Link to="/login?role=employer">
+<Button className="btn-secondary gap-2">
+Hire Workers
+<ArrowRight className="h-5 w-5"/>
+</Button>
+</Link>
+
+</div>
+
+</div>
+
+<div className="lg:col-span-5">
+<img src={WorkerImage} className="rounded-2xl shadow-2xl"/>
+</div>
+
+</div>
+</section>
+
+
+
+{/* JOB RIBBON */}
+<section className="py-20 bg-white">
+
+<div className="max-w-7xl mx-auto px-4 relative">
+
+<h2 className="text-3xl md:text-4xl font-bold mb-10">
+Nearby Jobs Available Now
+</h2>
+
+{/* LEFT */}
+<button
+onClick={()=>manualScroll(300)}
+className="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-white shadow-lg p-3 rounded-full hover:scale-110 transition"
+>
+<ChevronLeft/>
+</button>
+
+{/* RIGHT */}
+<button
+onClick={()=>manualScroll(-300)}
+className="absolute right-0 top-1/2 -translate-y-1/2 z-10 bg-white shadow-lg p-3 rounded-full hover:scale-110 transition"
+>
+<ChevronRight/>
+</button>
+
+<div className="overflow-hidden h-[320px]">
+
+<div
+ref={ribbonRef}
+className="flex gap-6"
+style={{width:"max-content"}}
+>
+
+{[...jobs,...jobs].map((job,index)=>(
+<JobCard key={index} job={job}/>
+))}
+
+</div>
+
+</div>
+
+</div>
+
+</section>
+
+
+
+{/* SAFETY SECTION */}
+<section className="py-24 bg-white">
+<div className="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-16 items-center">
+
+<img src={ProtectionImage} className="rounded-2xl shadow-2xl"/>
+
+<div>
+<h2 className="text-3xl md:text-4xl font-bold mb-6">
+Every Job Comes With
+<span className="text-[#EA580C]"> Built-In Protection</span>
+</h2>
+
+<p className="text-muted-foreground">
+When you accept a job on SWAYAM, safety monitoring activates automatically
+including SOS alerts and incident reporting support.
+</p>
+</div>
+
+</div>
+</section>
+
+
+
+{/* CTA */}
+<section className="py-20 bg-[#0F766E] text-center text-white">
+<h2 className="text-3xl md:text-4xl font-bold mb-6">
+Start Your Gig Journey Today
+</h2>
+
+<p className="text-lg mb-8">
+Join thousands earning daily through nearby flexible gigs
+</p>
+
+<Link to="/login">
+<Button className="bg-white text-[#0F766E] h-14 px-10 rounded-full font-bold text-lg">
+Get Started
+</Button>
+</Link>
+</section>
+
+</div>
+);
 };
 
 export default LandingPage;
 
-// Components 
-const HeroSection = () => (
-  <section className="hero-gradient py-20 md:py-32">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-        {/* Left Content */}
-        <div className="lg:col-span-7 animate-fade-in">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-orange-100 text-orange-700 text-sm font-semibold mb-6">
-            <ShieldCheck className="h-4 w-4" />
-            Empowering Women Gig Workers
-          </div>
 
-          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight leading-none text-[#1C1917] mb-6">
-            Safe Gigs for <br />
-            <span className="text-[#EA580C]">Every Woman</span>
-          </h1>
 
-          <p className="text-lg leading-relaxed text-muted-foreground mb-8 max-w-2xl">
-            India's first gig platform with instant safety protection. For just
-            ₹2 per job, get medical coverage, legal aid, and 24/7 emergency
-            support.
-          </p>
+// -------- JOB CARD --------
+const JobCard = ({job}) => (
 
-          {/* Safety Fee Card */}
-          <div className="safety-card-gradient rounded-xl p-6 mb-8 max-w-md">
-            <div className="flex items-start gap-4">
-              <div className="bg-teal-100 p-3 rounded-full">
-                <IndianRupee className="h-6 w-6 text-[#0F766E]" />
-              </div>
+<div className="bg-[#FFF7ED] rounded-2xl p-6 shadow hover:shadow-xl transition min-w-[300px]">
 
-              <div>
-                <h3 className="text-lg font-bold text-[#0F766E] mb-2">
-                  ₹2 Safety Fee = Full Protection
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  Every job automatically includes medical coverage, legal aid,
-                  accident protection, and instant SOS support.
-                </p>
-              </div>
-            </div>
-          </div>
+<span className="text-sm bg-green-100 text-green-700 px-3 py-1 rounded-full flex items-center gap-1 mb-3 w-fit">
+<BadgeCheck className="h-4 w-4"/>
+Verified
+</span>
 
-          {/* Buttons */}
-          <div className="flex flex-wrap gap-4">
-            <Link to="/login">
-              <Button className="btn-primary gap-2">
-                Find Work <ArrowRight className="h-5 w-5" />
-              </Button>
-            </Link>
+<h3 className="text-lg font-semibold mb-3">
+{job.title}
+</h3>
 
-            <Link to="/login">
-              <Button className="btn-secondary">Hire Safely</Button>
-            </Link>
-          </div>
-        </div>
+<div className="text-sm space-y-2 mb-4">
 
-        {/* Right Image */}
-        <div className="lg:col-span-5">
-          <img
-            src={WomenGigWorker}
-            alt="Confident Indian woman delivery partner"
-            className="rounded-2xl shadow-2xl w-full hover-lift"
-          />
-        </div>
-      </div>
-    </div>
-  </section>
-);
+<p className="flex items-center gap-2">
+<IndianRupee className="h-4 w-4"/>
+{job.salary || 500}
+</p>
 
-const SectionHeading = ({ title, subtitle }) => (
-  <div className="text-center mb-16">
-    <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-[#1C1917] mb-4">
-      {title}
-    </h2>
-    {subtitle && (
-      <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-        {subtitle}
-      </p>
-    )}
-  </div>
-);
+<p className="flex items-center gap-2">
+<MapPin className="h-4 w-4"/>
+{job.location || "Nearby"}
+</p>
 
-const FeatureCard = ({ feature }) => (
-  <div className="card-job hover-lift">
-    <div className="bg-orange-50 p-3 rounded-full w-fit mb-4">
-      {feature.icon}
-    </div>
-    <h3 className="text-xl font-semibold text-[#1C1917] mb-2">
-      {feature.title}
-    </h3>
-    <p className="text-muted-foreground">{feature.description}</p>
-  </div>
-);
+<p className="flex items-center gap-2">
+<Clock className="h-4 w-4"/>
+{job.start_time || "Today"}
+</p>
 
-const StepCard = ({ item }) => (
-  <div className="text-center">
-    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[#EA580C] text-white text-2xl font-bold mb-4">
-      {item.step}
-    </div>
-    <h3 className="text-xl font-semibold text-[#1C1917] mb-2">
-      {item.title}
-    </h3>
-    <p className="text-muted-foreground">{item.desc}</p>
-  </div>
-);
+</div>
 
-const CTASection = () => (
-  <section className="py-20 bg-[#0F766E]">
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-      <h2 className="text-3xl md:text-4xl font-bold text-white mb-6">
-        Join 10,000+ Women Working Safely
-      </h2>
+<Button className="w-full btn-primary">
+Accept Job
+</Button>
 
-      <p className="text-lg text-teal-100 mb-8">
-        Start earning with confidence. Your safety is our priority.
-      </p>
-
-      <Link to="/login">
-        <Button className="bg-white text-[#0F766E] hover:bg-gray-100 h-14 px-10 rounded-full font-bold text-lg">
-          Get Started Now
-        </Button>
-      </Link>
-    </div>
-  </section>
-);
-
-const Footer = () => (
-  <footer className="bg-[#1C1917] text-white py-12">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-      <div className="flex items-center justify-center gap-2 mb-4">
-        <ShieldCheck className="h-6 w-6 text-[#EA580C]" />
-        <span className="text-xl font-bold">SWAYAM</span>
-      </div>
-
-      <p className="text-gray-400 text-sm">
-        Smart Work Assurance for Women
-      </p>
-
-      <p className="text-gray-500 text-xs mt-4">
-        © 2025 SWAYAM. Empowering women gig workers across India.
-      </p>
-    </div>
-  </footer>
+</div>
 );
